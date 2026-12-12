@@ -13,12 +13,15 @@ const env = k => (process.env[k] || '').trim();
 const token = () => env('RELAY_TELEGRAM_BOT_TOKEN');
 const chatId = () => env('RELAY_CHAT_ID');
 /** A masthead's share-only group (relay/share.js), e.g. RELAY_SHARE_CHAT_DHUVAS. */
-const shareChatId = brand => env('RELAY_SHARE_CHAT_' + String(brand || '').toUpperCase());
+// REYVA: the English edition's cards go to the Dhivehi desk group unless it has
+// its own (RELAY_SHARE_CHAT_REYVA_EN).
+const shareChatId = brand => env('RELAY_SHARE_CHAT_' + String(brand || '').toUpperCase())
+  || (brand === 'reyva_en' ? env('RELAY_SHARE_CHAT_REYVA') : '');
 
 // VxD's Newscast sections — the rewrite flow isn't part of Reyva's desk.
 const SECTIONS = {}; const chosenSection = () => null;
 
-const BRAND_LABEL = { reyva: '🔴 REYVA', dhuvas: '🟠 DHUVAS', voice: '🔴 VOICE', voice_en: '🔴 MALDIVES VOICE' };
+const BRAND_LABEL = { reyva: '🔴 REYVA', reyva_en: '🔵 REYVA · ENGLISH', dhuvas: '🟠 DHUVAS', voice: '🔴 VOICE', voice_en: '🔴 MALDIVES VOICE' };
 
 // Telegram limits: 4096 chars per message, 1024 per photo caption.
 const MSG_LIMIT = 3900;       // headroom for the header line and HTML entities

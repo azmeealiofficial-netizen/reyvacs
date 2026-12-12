@@ -34,6 +34,8 @@ function ensureFonts() {
   }
   // Handles and the link are set in Poppins on Reyva's cards.
   if (!reg('poppins-latin-400-normal.woff2', 'ReyvaLatin')) console.warn('[relay/card] Poppins did not register — Latin falls back');
+  // …and the English edition's headlines in Poppins SemiBold (reyva-card.js, ltr).
+  if (!reg('poppins-latin-600-normal.woff2', 'ReyvaLatin')) console.warn('[relay/card] Poppins SemiBold did not register — English headlines fall back');
   fontsReady = true;
 }
 
@@ -84,7 +86,8 @@ async function loadPhoto(src) {
 const defaultPalette = () => ((process.env.RELAY_CARD_PALETTE || 'blue').trim().toLowerCase() === 'red' ? 'red' : 'blue');
 
 async function renderCard({ brand = 'reyva', headline, photo, url, palette }) {
-  if (brand !== 'reyva') throw new Error(`no share card design for ${brand}`);
+  // REYVA: reyva_en is the English edition — the same card, left-to-right.
+  if (brand !== 'reyva' && brand !== 'reyva_en') throw new Error(`no share card design for ${brand}`);
   ensureFonts();
   const canvas = canvasLib().createCanvas(W, H);
   const ctx = canvas.getContext('2d');
@@ -92,7 +95,7 @@ async function renderCard({ brand = 'reyva', headline, photo, url, palette }) {
   try { img = await loadPhoto(photo); } catch (e) { console.warn('[relay/card] photo:', e.message); }
   const pal = palette === 'red' || palette === 'blue' ? palette : defaultPalette();
   await card().draw(ctx, {
-    w: W, h: H, tpl: 'news', pal,
+    w: W, h: H, tpl: 'news', pal, ltr: brand === 'reyva_en',
     cc: { headline: headline || '', url: url || '', eyebrow: '' },
     autoSize: true, headSize: 72, photo: img, photoPos: { x: 0, y: 0 }   // 72 two lines, 88 three+, always inside
   });

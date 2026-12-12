@@ -12,6 +12,7 @@ diff. Everything Reyva-specific is marked `REYVA` in the code; the main pieces:
 |---|---|
 | `cs/public/reyva-card.js` | Reyva's card layouts (news; quote is built but not offered yet) |
 | `lib/reyva-article.js` | Reads articles from reyvaonline.com's JSON API |
+| `lib/reyva-sites.js` | The two editions — Dhivehi (`reyva`) and English (`reyva_en`) |
 | `cs/lib/share-targets.js` | `reyva` is the only masthead |
 | `auth-core.js` | Stand-in for VxD login — **open access for now** |
 | `relay/` | Telegram share desk — VxD's share-group flow, Reyva only |
@@ -47,6 +48,24 @@ the commands: `/latest`, `/pull <link>`, `/share <id>`, `/status`, `/menu`,
 `/help`, `/id`. Pasting a Reyva link on its own also makes a card. Reply to a card to replace its caption, or ✏️ Edit caption
 with `old → new` lines to fix a word. Posting from the studio ticks the
 story's card.
+
+## English edition
+
+Reyva's English site is a second masthead, `reyva_en`, switched on by
+`REYVA_EN_SITE` (e.g. `en.reyvaonline.com` or `reyvaonline.com/en`). With it
+set:
+
+- **Studio:** English links load into a **REYVA EN** edition: the same card,
+  set left-to-right in Poppins, with English AI fields and captions. The
+  Edition switch appears on the Photo Post panel. Reels and video stay Dhivehi.
+- **Desk:** English stories arrive as 🔵 REYVA · ENGLISH cards with English
+  captions, in the same group (or `RELAY_SHARE_CHAT_REYVA_EN`). 📰 Latest
+  lists each site; pasted links and `/pull` work for either.
+- **Channels:** English posts only to the `…_REYVA_EN` channels, never to the
+  Dhivehi ones. Until those are set, the card is there to post by hand.
+
+Articles come from reyvaonline.com's API with `lang=en` (`REYVA_EN_API`
+overrides it). See the "English edition" block in `.env.example`.
 
 Setup: see the "Telegram share desk" block in `.env.example`. The first check
 after switching on only records where the site is; cards start with the next

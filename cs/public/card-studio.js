@@ -29,7 +29,8 @@
    * still overrides, and a value the user has moved is left alone below. */
   const HEAD_DEFAULT_DV = { portrait: 60, square: 55, story: 90 };
   const HEAD_DEFAULTS   = { voice_en: { portrait: 50, square: 46, story: 78 },
-                            reyva:    { portrait: 55, square: 50, story: 60 } };
+                            reyva:    { portrait: 55, square: 50, story: 60 },
+                            reyva_en: { portrait: 55, square: 50, story: 60 } };
   function defaultHeadSize(brand, size) {
     const b = HEAD_DEFAULTS[brand];
     return (b && b[size]) || HEAD_DEFAULT_DV[size] || 60;
@@ -100,12 +101,15 @@
     applyShareButtons();
   }
 
+  /* REYVA: matched on host AND path, longest site first — the English edition
+   * can be a path on the Dhivehi host (reyvaonline.com/en), and must win there.
+   * The site has to start the host, so en.reyvaonline.com isn't read as Dhivehi. */
   function brandFromUrl(u) {
-    const m = String(u || '').match(/^https?:\/\/(?:www\.)?([^/?#]+)/i);
-    const host = m ? m[1].toLowerCase() : '';
-    return BRAND_KEYS.find(k => {
-      const s = (SC.THEME[k].site || '').toLowerCase();
-      return s && (host === s || host.endsWith('.' + s));
+    const s = String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '');
+    const keys = BRAND_KEYS.slice().sort((a, b) => (SC.THEME[b].site || '').length - (SC.THEME[a].site || '').length);
+    return keys.find(k => {
+      const site = (SC.THEME[k].site || '').toLowerCase();
+      return site && (s === site || s.startsWith(site + '/') || s.startsWith(site + '?'));
     }) || null;
   }
   const SIZES = {
@@ -141,6 +145,7 @@
       quote: [['pullQuote','Quote','area'],['attrib1','Role (first small line)','text'],['attrib2','Name (second small line)','text'],['url','Link','ltr']]
     }
   };
+  BRAND_FIELDS.reyva_en = BRAND_FIELDS.reyva;   // REYVA: same card, in English
   function fieldsFor(tpl, brand) {
     return (BRAND_FIELDS[brand] && BRAND_FIELDS[brand][tpl]) || FIELDS[tpl];
   }
@@ -222,6 +227,7 @@
     // REYVA: layout 'reyva' hands the whole card to reyva-card.js.
     reyva:    { bg: '#000621', ink: '#ffffff', rad: 0, rail: false, subjPanel: '#000621', headAlign: 'center', layout: 'reyva' }
   };
+  BRAND_STYLE.reyva_en = BRAND_STYLE.reyva;     // REYVA: reyva-card.js draws both editions
 
   const host = document.getElementById('tool-card');
   host.innerHTML = `
@@ -247,7 +253,8 @@
       <div class="grp"><label>Colour</label>
         <div class="seg" id="cPal"><button data-v="red" class="on">Red</button><button data-v="blue">Blue</button></div></div>
 
-      <div class="grp" style="display:none"><label>Outlet</label>
+      <!-- REYVA: hidden with one masthead; shown once the English edition is on. -->
+      <div class="grp"${BRAND_KEYS.length > 1 ? '' : ' style="display:none"'}><label>Edition</label>
         <div class="seg" id="cBrand">${BRAND_KEYS.map(function (k, i) {
           return '<button data-v="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + SC.THEME[k].label + '</button>';
         }).join('')}</div>
@@ -470,7 +477,7 @@
     /* REYVA: the whole card comes from reyva-card.js. */
     if (bs.layout === 'reyva' && window.ReyvaCard) {
       const cutOn = !!(state.cutOn && state.cut && state.cut.src === state.photo);
-      await window.ReyvaCard.draw(ctx, { w, h, tpl: state.tpl, pal: state.reyvaPal, cc: c,
+      await window.ReyvaCard.draw(ctx, { w, h, tpl: state.tpl, pal: state.reyvaPal, cc: c, ltr: SC.isLtr(state.brand),
         headSize: state.headSize, autoSize: state.headAuto !== false,   // auto 72/88 until the slider is moved
         photo: state.photoImg, photoPos: state.photoPos,
         cut: cutOn ? state.photoImg : null, photoSrc: state.photo });
@@ -1109,7 +1116,12 @@
     // so a loaded article lost its link the moment you corrected the brand.
     // Keep the whole path, not just a trailing number: Newscast links are
     // /story/<uuid>, which the number-only version turned into /12345.
-    const path = (state.c.url || '').replace(/^https?:\/\//, '').replace(/^[^/]*/, '');
+    // REYVA: strip the whole site, path included — the English edition may be
+    // reyvaonline.com/en, whose "/en" must not carry over to the Dhivehi link.
+    let path = (state.c.url || '').replace(/^https?:\/\//, '').replace(/^www\./, '');
+    const from = BRAND_KEYS.map(k => (SC.THEME[k].site || '').toLowerCase()).sort((x, y) => y.length - x.length)
+      .find(site => site && (path.toLowerCase() === site || path.toLowerCase().startsWith(site + '/')));
+    path = from ? path.slice(from.length) : path.replace(/^[^/]*/, '');
     state.c.url = SC.THEME[state.brand].site + (path && path !== '/' ? path : '/12345');
     syncSportToggle();
     syncAccentToBrand();

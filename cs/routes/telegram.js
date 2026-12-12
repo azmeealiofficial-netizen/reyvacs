@@ -25,20 +25,19 @@ const { telegramTarget } = require('../lib/share-targets');
 // ─── Shared helpers ──────────────────────────────────────────────────────────
 /* Single source of truth for the supported outlets — now in lib/share-targets.js,
  * so index.js's URL gate and this module's brand detector cannot drift apart. */
-const { BRAND_SITES } = require('../lib/share-targets');
-const SITE_ALT = Object.values(BRAND_SITES).map(s => s.replace(/\./g, '\\.')).join('|');
+// REYVA: both editions (Dhivehi and English) — lib/reyva-sites.js. The English
+// site can be a path on reyvaonline.com, so the brand comes from the whole link.
+const reyvaSites = require('../../lib/reyva-sites');
 
 function extractArticleUrl(text) {
   if (!text) return null;
   // Reyva links are /article/<id> or /news/<id>; VxD's were bare /<id>.
-  const m = text.match(new RegExp('https?://(www\\.)?(' + SITE_ALT + ')/(?:(?:article|news)/)?\\d+', 'i'));
+  const m = text.match(reyvaSites.linkPattern());
   return m ? m[0] : null;
 }
 
 function detectBrand(url) {
-  const host = ((String(url || '').match(/^https?:\/\/(?:www\.)?([^/?#]+)/i)) || [])[1] || '';
-  const h = host.toLowerCase();
-  return Object.keys(BRAND_SITES).find(k => h === BRAND_SITES[k] || h.endsWith('.' + BRAND_SITES[k])) || 'unknown';
+  return reyvaSites.brandOfUrl(url) || 'unknown';
 }
 
 function extractArticleId(url) {

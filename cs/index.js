@@ -63,6 +63,7 @@ const { BRAND_SITES, langOf } = require('./lib/share-targets');
 const { articleFetchOpts } = require('../lib/article-fetch');
 const localFetcher = require('../lib/local-fetcher');
 const reyvaArticle = require('../lib/reyva-article');
+const reyvaSites = require('../lib/reyva-sites');
 const { parseSection } = reyvaArticle;
 const { attachUser, requireAuth, requireBrand, brandsOf } = require('./middleware/auth');
 const auth = require('../auth-core');
@@ -75,6 +76,14 @@ const router = asyncRouter();
 // Creative Studio's own assets, served from inside the router so /cs is
 // self-contained. Dropping them into the host app's public/ would serve
 // card-studio.js and img/ from the root, where they shadow VxD files.
+// REYVA: which editions are on, for the browser. Loaded by index.html before
+// studio-core.js, which adds the English masthead to its THEME when enSite is set.
+router.get('/reyva-config.js', (req, res) => {
+  const en = reyvaSites.EDITIONS.reyva_en;
+  res.type('application/javascript').set('Cache-Control', 'no-cache')
+    .send('window.ReyvaConfig = ' + JSON.stringify({ enSite: en ? en.site : '' }) + ';\n');
+});
+
 router.use(express.static(path.join(__dirname, 'public'), {
   setHeaders(res, filePath) {
     // The SPA's HTML and JS must never be cached: a stale copy runs last week's
@@ -296,9 +305,9 @@ router.post('/api/fetch-article', async (req, res) => {
     // an article is where a card starts, so letting someone fetch a masthead they
     // cannot publish to would only produce work they are refused on at the end.
     // It also keeps this from being a general-purpose fetch proxy.
-    const host = ((String(url).match(/^https?:\/\/(?:www\.)?([^/?#]+)/i)) || [])[1] || '';
-    const h = host.toLowerCase();
-    const urlBrand = Object.keys(BRAND_SITES).find(b => h === BRAND_SITES[b] || h.endsWith('.' + BRAND_SITES[b]));
+    // REYVA: by edition, not host alone — the English site can be a path on
+    // reyvaonline.com (lib/reyva-sites.js).
+    const urlBrand = reyvaSites.brandOfUrl(url);
     if (!urlBrand)
       // Derived from BRAND_SITES rather than spelled out, so adding a masthead
       // cannot leave this message quietly naming three of four.
@@ -309,7 +318,7 @@ router.post('/api/fetch-article', async (req, res) => {
     /* Reyva: the JSON API, not the HTML. Same response shape the SPA expects —
      * image as a data URL (the canvas must not be tainted by a cross-origin
      * draw), section = the Dhivehi category name, plus the card-style link. */
-    if (urlBrand === 'reyva') {
+    if (urlBrand === 'reyva' || urlBrand === 'reyva_en') {
       const { article, why } = await reyvaArticle.readArticle(url);
       if (!article) return res.status(502).json({ error: 'Could not read the article: ' + why });
       let imageDataUrl = '';
@@ -322,7 +331,7 @@ router.post('/api/fetch-article', async (req, res) => {
           break;
         } catch {}
       }
-      if (!article.text) console.warn('[fetch-article] reyva: no body text for', url);
+      if (!article.text) console.warn('[fetch-article] ' + urlBrand + ': no body text for', url);
       return res.json({ ok: true, title: article.title, text: article.text, image: imageDataUrl,
         section: article.section, url: article.url });
     }

@@ -215,7 +215,7 @@
              NOTE: the LTR text path is built for CARDS only so far. voice_en
              renders here with the Thaana right-to-left layout; the English reel
              and video layouts are still to be built. -->
-        <div class="seg" id="vBrand">${Object.keys(SC.THEME).map(function (k, i) {
+        <div class="seg" id="vBrand">${SC.reelBrands().map(function (k, i) {
           return '<button data-v="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + SC.THEME[k].label + '</button>';
         }).join('')}</div></div>
 

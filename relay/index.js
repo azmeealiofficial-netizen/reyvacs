@@ -21,6 +21,11 @@
 // Pasting a reyvaonline.com link on its own also makes a card. Posting from
 // Creative Studio ticks the matching card (cs/index.js).
 //
+// REYVA ENGLISH: with REYVA_EN_SITE set, English stories arrive too, as
+// 🔵 REYVA · ENGLISH cards drawn left-to-right with an English caption — in the
+// same group, or their own if RELAY_SHARE_CHAT_REYVA_EN is set. Pasted links
+// and /pull work for either edition; 📰 Latest lists each edition separately.
+//
 // Off unless RELAY_ENABLED=1. Variables: see README.md (Telegram desk).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -30,38 +35,52 @@ const db = require('./db');
 const tg = require('./telegram');
 const watcher = require('./watcher');
 const share = require('./share');
+const sites = require('../lib/reyva-sites');
 
 const env = k => (process.env[k] || '').trim();
 const enabled = () => env('RELAY_ENABLED') === '1';
 const idList = k => env(k).split(/[\s,]+/).filter(Boolean);
 const BRAND = 'reyva';
 const groupId = () => tg.shareChatId(BRAND);           // RELAY_SHARE_CHAT_REYVA
+// Every edition that is on, and the desk group each one's cards go to.
+const BRANDS = sites.BRANDS;                            // ['reyva'] or ['reyva', 'reyva_en']
+const groupOf = b => tg.shareChatId(b);                 // reyva_en falls back to reyva's group
+/** The editions whose cards go to this chat ([] if it isn't a desk group). */
+const brandsIn = chat => BRANDS.filter(b => groupOf(b) && groupOf(b) === String(chat ?? ''));
+const deskChats = () => [...new Set(BRANDS.map(groupOf).filter(Boolean))];
+const both = () => BRANDS.length > 1;
 
 const router = express.Router();
 
 const nameOf = u => [u?.first_name, u?.last_name].filter(Boolean).join(' ') || u?.username || String(u?.id || 'someone');
 const errText = e => tg.esc(String(e?.message || e).slice(0, 300));
 
-/** Is this the Reyva desk group, and may this person act there? */
+/** Is this a Reyva desk group, and may this person act there? */
 function allowed(from, chat) {
-  const id = String(chat?.id ?? '');
-  if (!id || !groupId() || id !== groupId()) return false;
-  let list = idList('RELAY_SHARE_APPROVERS_REYVA');
+  const here = brandsIn(chat?.id);
+  if (!here.length) return false;
+  let list = [...new Set(here.flatMap(b => idList('RELAY_SHARE_APPROVERS_' + b.toUpperCase())))];
   if (!list.length) list = idList('RELAY_APPROVER_IDS');
   return list.length === 0 || list.includes(String(from?.id));
 }
 
 // ─── button taps ─────────────────────────────────────────────────────────────
 async function onCallback(cb) {
-  const m = /^rl:(t|sh|nc|ec|mp|xd|pc|pl):(\d+)(?::([a-z]+))?$/.exec(cb.data || '');
+  const m = /^rl:(t|sh|nc|ec|mp|xd|pc|pl|pe):(\d+)(?::([a-z]+))?$/.exec(cb.data || '');
   if (!m) return tg.answer(cb.id);
   if (!allowed(cb.from, cb.message?.chat)) return tg.answer(cb.id, 'You are not an approver in this group.', true);
   const [, action, idStr, arg] = m;
   const id = Number(idStr);
   const who = nameOf(cb.from);
 
-  // 📰 Latest → card one: the number is the reyvaonline.com story id.
-  if (action === 'pl') { await tg.answer(cb.id, 'Making the card…'); return pullAndCard(`https://reyvaonline.com/news/${idStr}`, cb.message.chat.id, null); }
+  // 📰 Latest → card one: the number is the story id on reyvaonline.com (pl)
+  // or on the English site (pe).
+  if (action === 'pl' || action === 'pe') {
+    const brand = action === 'pe' ? 'reyva_en' : 'reyva';
+    if (!sites.enabled(brand)) return tg.answer(cb.id, 'The English edition is switched off.', true);
+    await tg.answer(cb.id, 'Making the card…');
+    return pullAndCard(`https://${sites.cardUrl(idStr, brand)}`, cb.message.chat.id, null);
+  }
 
   const item = await db.get(id);
   if (!share.isLive(item) || share.chatOf(item) !== String(cb.message.chat.id)) {
@@ -90,6 +109,8 @@ const KEYBOARD = {
   resize_keyboard: true, is_persistent: true
 };
 const LINK_PROMPT = '🔗 Paste a reyvaonline.com link for a share card';
+const LINK_PROMPT_BOTH = '🔗 Paste a Reyva link (Dhivehi or English) for a share card';
+const linkPrompt = () => (both() ? LINK_PROMPT_BOTH : LINK_PROMPT);
 const COMMANDS = [
   { command: 'latest', description: 'Newest Reyva stories — tap one for a card' },
   { command: 'pull', description: 'A share card for a story: /pull <link>' },
@@ -99,9 +120,12 @@ const COMMANDS = [
   { command: 'help', description: 'What the desk does' },
   { command: 'id', description: 'This chat id and your user id' },
 ];
-const HELP = `<b>Reyva Desk</b>
+const HELP_EN = () => (both()
+  ? `\nEnglish stories (${tg.esc(sites.EDITIONS.reyva_en.site)}) arrive as 🔵 REYVA · ENGLISH cards, with an English caption.\n`
+  : '');
+const HELP = () => `<b>Reyva Desk</b>
 Every new reyvaonline.com story arrives here as a share card, with an AI caption.
-
+${HELP_EN()}
 <b>On a card</b>
 ☑ / ☐ — pick the channels, then 📣 <b>Share</b>
 🎨 — switch the card between 🔵 blue (normal) and 🔴 red, before sharing
@@ -109,7 +133,7 @@ Every new reyvaonline.com story arrives here as a share card, with an AI caption
 ↩️ Reply to a card with text to replace its caption
 
 <b>Buttons</b>
-${KB.link} — paste any Reyva link for a card (or just paste the link here)
+${KB.link} — paste any Reyva link for a card${both() ? ', Dhivehi or English' : ''} (or just paste the link here)
 ${KB.latest} — the newest stories, tap one for a card
 ${KB.status} — cards today and which channels are set up`;
 
@@ -125,18 +149,24 @@ async function pullAndCard(url, chat, replyTo) {
   } catch (e) { await tg.say(`⚠️ ${errText(e)}`, replyTo, chat); }
 }
 
+/** 📰 Latest: one list per edition whose cards come to this chat. */
 async function sendLatest(chat) {
-  let list;
-  try { list = (await watcher.latest()).sort((a, b) => b.at - a.at).slice(0, 6); }
-  catch (e) { return tg.say(`⚠️ Couldn't read reyvaonline.com: ${errText(e)}`, null, chat); }
-  const known = await db.knownIds(BRAND, list.map(a => a.id), 'share');
-  const mvt = ms => new Date(ms + 5 * 3600 * 1000).toISOString().slice(11, 16);
-  const lines = list.map((a, i) => `${i + 1}. ${known.has(a.id) ? '✅' : '🆕'} ${tg.esc(a.title)} · ${mvt(a.at)}`);
-  const rows = list.map((a, i) => [{ text: `${i + 1}. ${known.has(a.id) ? '✅ carded · ' : '🃏 Card · '}#${a.id}`, callback_data: `rl:pl:${a.id}` }]);
-  return tg.call('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `<b>📰 Latest on reyvaonline.com</b>\n${lines.join('\n')}`, reply_markup: { inline_keyboard: rows } });
+  for (const brand of brandsIn(chat)) {
+    const site = sites.EDITIONS[brand].site;
+    let list;
+    try { list = (await watcher.latest(brand)).sort((a, b) => b.at - a.at).slice(0, 6); }
+    catch (e) { await tg.say(`⚠️ Couldn't read ${tg.esc(site)}: ${errText(e)}`, null, chat); continue; }
+    const known = await db.knownIds(brand, list.map(a => a.id), 'share');
+    const mvt = ms => new Date(ms + 5 * 3600 * 1000).toISOString().slice(11, 16);
+    const act = brand === 'reyva_en' ? 'pe' : 'pl';
+    const lines = list.map((a, i) => `${i + 1}. ${known.has(a.id) ? '✅' : '🆕'} ${tg.esc(a.title)} · ${mvt(a.at)}`);
+    const rows = list.map((a, i) => [{ text: `${i + 1}. ${known.has(a.id) ? '✅ carded · ' : '🃏 Card · '}#${a.id}`, callback_data: `rl:${act}:${a.id}` }]);
+    await tg.call('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: `<b>📰 Latest on ${tg.esc(site)}</b>\n${lines.join('\n')}`, reply_markup: { inline_keyboard: rows } });
+  }
 }
 
-const REYVA_LINK = /^https?:\/\/(?:www\.)?reyvaonline\.com\/(?:article|news)\/\d+\S*$/i;
+/** A Reyva article link on its own (either edition). */
+const isReyvaLink = text => /^https?:\/\/\S+$/i.test(text) && !!sites.parse(text);
 
 // ─── ✏️ Edit caption: "old → new" lines patch it, anything else replaces it ──
 const FIX_LINE = /^(.+?)\s*(?:→|←|=>|->|<-|\|)\s*(.+)$/;
@@ -173,33 +203,38 @@ async function onMessage(msg) {
 
   // /id works anywhere, so the group and user ids can be read off during setup.
   if (/^\/id(@\w+)?$/.test(text)) {
-    const hint = String(chat) === groupId() ? '' : '\n\n(not set up yet — put this chat id in RELAY_SHARE_CHAT_REYVA)';
+    const here = brandsIn(chat);
+    const hint = here.length
+      ? (both() ? `\n\nDesk for: ${here.map(b => sites.LABEL[b]).join(' + ')}` : '')
+      : '\n\n(not set up yet — put this chat id in RELAY_SHARE_CHAT_REYVA' + (both() ? ', or RELAY_SHARE_CHAT_REYVA_EN for an English-only desk' : '') + ')';
     return tg.call('sendMessage', { chat_id: chat, text: `chat id: ${chat}\nyour user id: ${msg.from?.id}${hint}` });
   }
-  if (String(chat) !== groupId()) return;
+  const here = brandsIn(chat);
+  if (!here.length) return;
   if (!allowed(msg.from, msg.chat)) {
     if ((/^\/\w+/.test(text) || Object.values(KB).includes(text)) && msg.from && !msg.from.is_bot) {
-      return tg.say(`🔒 ${tg.esc(nameOf(msg.from))}, you're not on the desk list yet. Ask an admin to add your id <code>${msg.from.id}</code> to RELAY_SHARE_APPROVERS_REYVA.`, msg.message_id, chat);
+      const v = here.includes('reyva') ? 'RELAY_SHARE_APPROVERS_REYVA' : 'RELAY_SHARE_APPROVERS_REYVA_EN';
+      return tg.say(`🔒 ${tg.esc(nameOf(msg.from))}, you're not on the desk list yet. Ask an admin to add your id <code>${msg.from.id}</code> to ${v}.`, msg.message_id, chat);
     }
     return;
   }
 
   // Fixed keyboard buttons and their /command twins.
-  if (text === KB.help || /^\/(help|start)(@\w+)?$/.test(text)) return tg.call('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: HELP, reply_markup: KEYBOARD });
+  if (text === KB.help || /^\/(help|start)(@\w+)?$/.test(text)) return tg.call('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: HELP(), reply_markup: KEYBOARD });
   if (/^\/menu(@\w+)?$/.test(text)) return sendMenu(chat);
   if (text === KB.latest || /^\/latest(@\w+)?$/.test(text)) return sendLatest(chat);
   if (text === KB.status) return onMessage({ ...msg, text: '/status' });
   if (text === KB.link) {
-    return tg.call('sendMessage', { chat_id: chat, text: LINK_PROMPT,
-      reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'https://reyvaonline.com/article/…' },
+    return tg.call('sendMessage', { chat_id: chat, text: linkPrompt(),
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: `https://${sites.EDITIONS[here[0]].site}/article/…` },
       reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
   }
 
   // /pull <link> — a share card for any Reyva story, now. A reply to the
   // 🔗 prompt, or a Reyva link pasted on its own, does the same.
   const pull = /^\/pull(?:@\w+)?\s+(\S+)/.exec(text);
-  const promptReply = msg.reply_to_message?.from?.is_bot && msg.reply_to_message?.text === LINK_PROMPT;
-  if (pull || (promptReply && text) || REYVA_LINK.test(text)) {
+  const promptReply = msg.reply_to_message?.from?.is_bot && [LINK_PROMPT, LINK_PROMPT_BOTH].includes(msg.reply_to_message?.text);
+  if (pull || (promptReply && text) || isReyvaLink(text)) {
     return pullAndCard(pull ? pull[1] : text.split(/\s+/)[0], chat, msg.message_id);
   }
 
@@ -207,16 +242,21 @@ async function onMessage(msg) {
   const sh = /^\/share(?:@\w+)?\s+#?(\d+)/.exec(text);
   if (sh) {
     const item = await db.get(Number(sh[1]));
-    if (!item || item.mode !== 'share' || item.brand !== BRAND) return tg.say(`#${sh[1]} isn't one of this group's stories.`, msg.message_id, chat);
+    if (!item || item.mode !== 'share' || !here.includes(item.brand)) return tg.say(`#${sh[1]} isn't one of this group's stories.`, msg.message_id, chat);
     try { await share.fromSource(item); } catch (e) { await tg.say(`⚠️ ${errText(e)}`, msg.message_id, chat); }
     return;
   }
 
   if (/^\/status(@\w+)?$/.test(text)) {
-    const s = await db.stats(24, 'share', BRAND);
     const { CHANNELS } = require('../cs/lib/publishers');
-    const ch = Object.keys(CHANNELS).map(k => `${CHANNELS[k].ready(BRAND) ? '✅' : '✖️'} ${CHANNELS[k].label}`).join('\n');
-    return tg.say(`<b>Share cards, last 24h</b>\ncards: ${s.share || 0}\nnot sent: ${s.new || 0}\n\n<b>Channels</b>\n${ch}`, null, chat);
+    const parts = [];
+    for (const b of here) {
+      const s = await db.stats(24, 'share', b);
+      const ch = Object.keys(CHANNELS).map(k => `${CHANNELS[k].ready(b) ? '✅' : '✖️'} ${CHANNELS[k].label}`).join('\n');
+      const name = both() ? ` · ${sites.LABEL[b]}` : '';
+      parts.push(`<b>Share cards${name}, last 24h</b>\ncards: ${s.share || 0}\nnot sent: ${s.new || 0}\n\n<b>Channels${name}</b>\n${ch}`);
+    }
+    return tg.say(parts.join('\n\n'), null, chat);
   }
 
   const replyTo = msg.reply_to_message?.message_id;
@@ -243,9 +283,9 @@ router.post('/telegram/webhook', express.json({ limit: '1mb' }), (req, res) => {
 
 // ─── housekeeping: cards that didn't reach the group (three tries each) ──────
 async function recover() {
-  if (!groupId()) return;
+  if (!deskChats().length) return;
   for (const item of await db.unsentShares(3)) {
-    if (item.brand !== BRAND) continue;
+    if (!BRANDS.includes(item.brand) || !groupOf(item.brand)) continue;
     try { await share.fromSource(item); } catch (e) { console.warn(`[relay] share card #${item.id} retry:`, e.message); }
   }
 }
@@ -277,6 +317,9 @@ function startJobs() {
     console.log('relay: SETUP MODE — bot online; send /id in the desk group, then set RELAY_SHARE_CHAT_REYVA');
     return;
   }
+  // REYVA ENGLISH: a separate English group (RELAY_SHARE_CHAT_REYVA_EN) gets
+  // the same "/" menu and keyboard; with none, English shares the main group.
+  const extraChats = deskChats().filter(c => c !== groupId());
   // The "/" menu in the group, and the fixed keyboard posted once (MENU_VERSION
   // bumps re-post it when the buttons change).
   const MENU_VERSION = 1;
@@ -287,16 +330,33 @@ function startJobs() {
     return sendMenu(groupId(), '👋 Reyva Desk is on. New reyvaonline.com stories will arrive here as share cards.\n\nTap ❓ Help any time.')
       .then(() => db.setBaseline('menu:reyva', MENU_VERSION));
   }).catch(e => console.warn('relay: menu —', e.message));
+  for (const chat of extraChats) {
+    tg.call('setMyCommands', { commands: COMMANDS, scope: { type: 'chat', chat_id: Number(chat) } })
+      .catch(e => console.warn('relay: setMyCommands (English) —', e.message));
+    db.getBaseline('menu:reyva_en').then(v => {
+      if (v === MENU_VERSION) return;
+      return sendMenu(chat, `👋 Reyva Desk (English) is on. New ${sites.EDITIONS.reyva_en.site} stories will arrive here as share cards.\n\nTap ❓ Help any time.`)
+        .then(() => db.setBaseline('menu:reyva_en', MENU_VERSION));
+    }).catch(e => console.warn('relay: menu (English) —', e.message));
+  }
+  // English switched on in the main group: say so once.
+  if (sites.enabled('reyva_en') && groupOf('reyva_en') === groupId()) {
+    db.getBaseline('menu:reyva_en_here').then(v => {
+      if (v === 1) return;
+      return tg.say(`🔵 English is on: new ${tg.esc(sites.EDITIONS.reyva_en.site)} stories will arrive here too, as 🔵 REYVA · ENGLISH cards.`, null, groupId())
+        .then(() => db.setBaseline('menu:reyva_en_here', 1));
+    }).catch(e => console.warn('relay: English notice —', e.message));
+  }
 
   const watchers = [{ mode: 'share', onNew: onNewShareStory }];
   const every = Math.min(Math.max(parseInt(env('RELAY_POLL_MINUTES'), 10) || 3, 1), 30);
   const run = label => watcher.tick(watchers)
-    .then(r => { if (!/0 new/.test(r)) console.log('[relay]', r); })
+    .then(r => { if (!String(r).split(' · ').every(p => /\b0 new\b/.test(p))) console.log('[relay]', r); })
     .then(recover)
     .catch(e => console.error(`[relay] ${label}:`, e.message));
   cron.schedule(`*/${every} * * * *`, () => run('tick'), { timezone: 'Indian/Maldives' });
   setTimeout(() => run('first tick'), 15000);
-  console.log(`relay: Reyva desk on — checking reyvaonline.com every ${every} min`);
+  console.log(`relay: Reyva desk on — checking ${BRANDS.map(b => sites.EDITIONS[b].site).join(' and ')} every ${every} min`);
 }
 
 module.exports = { router, init, startJobs, recover };

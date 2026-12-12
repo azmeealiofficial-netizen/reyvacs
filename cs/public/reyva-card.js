@@ -16,6 +16,11 @@
  * missing height to the photo, so the panel keeps its proportions.
  *
  * card-studio.js calls ReyvaCard.draw() when the brand's layout is 'reyva'.
+ *
+ * ENGLISH EDITION (reyva_en, o.ltr): the same card, with the headline, quote,
+ * category word and attribution set left-to-right in Poppins SemiBold instead
+ * of Aammu, on Latin line spacing. relay/card.js draws the desk's card with
+ * this same file, so both places change together.
  */
 (function () {
   const SC = window.StudioCore;
@@ -75,12 +80,18 @@
     return { dx: x + (w - dw) / 2 + (pos ? pos.x : 0) * mx, dy: y + (h - dh) / 2 + (pos ? pos.y : 0) * my, dw, dh };
   }
 
-  function placeholder(c, x, y, w, h) {
+  function placeholder(c, x, y, w, h, ltr) {
     c.fillStyle = '#c8ccd6'; c.fillRect(x, y, w, h);
-    c.font = '34px ' + SC.FONT_BODY; c.fillStyle = '#0006';
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl';
-    c.fillText('ފޮޓޯ', x + w / 2, y + h / 2);
+    c.font = ltr ? '500 34px ' + LATIN : '34px ' + SC.FONT_BODY; c.fillStyle = '#0006';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = ltr ? 'ltr' : 'rtl';
+    c.fillText(ltr ? 'Photo' : 'ފޮޓޯ', x + w / 2, y + h / 2);
   }
+
+  /* Script per edition. Dhivehi: Aammu headlines, MV Typewriter small text,
+   * right-to-left. English: Poppins SemiBold / Regular, left-to-right. */
+  const headFont = (fs, ltr) => (ltr ? '600 ' + fs + 'px ' + LATIN : fs + 'px ' + SC.FONT_HEAD);
+  const smallFont = (fs, ltr) => (ltr ? '400 ' + fs + 'px ' + LATIN : fs + 'px ' + SC.FONT_BODY);
+  const dirOf = ltr => (ltr ? 'ltr' : 'rtl');
 
   /* Background: vertical gradient plus faint wave lines, as in the templates. */
   function background(c, w, h, P) {
@@ -172,10 +183,10 @@
     c.restore();
   }
 
-  /* Thaana block with the templates' hard offset shadow. Returns line count. */
-  function shadowText(c, lines, x, yFirst, lh, fs, P, align) {
+  /* Headline block with the templates' hard offset shadow. Returns line count. */
+  function shadowText(c, lines, x, yFirst, lh, fs, P, align, ltr) {
     c.save();
-    c.font = fs + 'px ' + SC.FONT_HEAD; c.direction = 'rtl'; c.textAlign = align; c.textBaseline = 'alphabetic';
+    c.font = headFont(fs, ltr); c.direction = dirOf(ltr); c.textAlign = align; c.textBaseline = 'alphabetic';
     const dx = Math.max(2, fs * 0.06), dy = Math.max(3, fs * 0.08);
     lines.forEach((ln, i) => { c.fillStyle = P.shadow; c.fillText(ln, x + dx, yFirst + i * lh + dy); });
     lines.forEach((ln, i) => { c.fillStyle = CREAM; c.fillText(ln, x, yFirst + i * lh); });
@@ -207,8 +218,8 @@
     c.restore();
   }
 
-  function wrap(c, text, maxW, fs, family) {
-    c.save(); c.font = fs + 'px ' + family; c.direction = 'rtl';
+  function wrap(c, text, maxW, fs, ltr) {
+    c.save(); c.font = headFont(fs, ltr); c.direction = dirOf(ltr);
     const out = [];
     for (const para of String(text || '').split(/\n+/)) out.push(...SC.wrapThaana(c, para, maxW));
     c.restore();
@@ -216,33 +227,38 @@
   }
 
   const HEAD = { two: 72, more: 88 };
+  // Latin sits bigger on the em than Aammu: at Thaana's sizes an English
+  // headline fills the panel with four short lines. These keep it near the
+  // Dhivehi card's weight; the same two-lines / three-plus rule applies.
+  const HEAD_LTR = { two: 64, more: 74 };
 
   /* Fewest lines at maxW, then the narrowest width that keeps that count —
    * so the lines come out close to equal instead of a long line and a stub. */
-  function balanced(c, text, maxW, fs, minLines) {
+  function balanced(c, text, maxW, fs, minLines, ltr) {
     // minLines: narrow the measure until the text takes at least that many lines.
-    if (minLines && wrap(c, text, maxW, fs, SC.FONT_HEAD).length < minLines
+    if (minLines && wrap(c, text, maxW, fs, ltr).length < minLines
         && String(text || '').trim().split(/\s+/).length >= minLines) {
       let lo = maxW * 0.3, hi = maxW;
       for (let i = 0; i < 18; i++) {
         const mid = (lo + hi) / 2;
-        if (wrap(c, text, mid, fs, SC.FONT_HEAD).length >= minLines) lo = mid; else hi = mid;
+        if (wrap(c, text, mid, fs, ltr).length >= minLines) lo = mid; else hi = mid;
       }
       maxW = lo;
     }
-    const n = wrap(c, text, maxW, fs, SC.FONT_HEAD).length;
-    if (n <= 1) return wrap(c, text, maxW, fs, SC.FONT_HEAD);
+    const n = wrap(c, text, maxW, fs, ltr).length;
+    if (n <= 1) return wrap(c, text, maxW, fs, ltr);
     let lo = maxW * 0.3, hi = maxW;
     for (let i = 0; i < 18; i++) {
       const mid = (lo + hi) / 2;
-      if (wrap(c, text, mid, fs, SC.FONT_HEAD).length <= n) hi = mid; else lo = mid;
+      if (wrap(c, text, mid, fs, ltr).length <= n) hi = mid; else lo = mid;
     }
-    return wrap(c, text, hi, fs, SC.FONT_HEAD);
+    return wrap(c, text, hi, fs, ltr);
   }
 
   /* ───────── NEWS ───────── */
   function drawNews(c, o, P) {
     const { w, h, cc } = o;
+    const ltr = !!o.ltr, HS = ltr ? HEAD_LTR : HEAD;
     const fx = Math.round(w * 0.0875), fw = w - fx * 2;
     const top = 182, bottom = h - 133;
     const split = Math.round(top + (bottom - top) * 0.5713);
@@ -255,7 +271,7 @@
     // photo
     c.save(); c.beginPath(); c.rect(fx, top, fw, split - top); c.clip();
     if (o.photo) { const r = coverRect(c, o.photo, fx, top, fw, split - top, o.photoPos); c.drawImage(o.photo, r.dx, r.dy, r.dw, r.dh); }
-    else placeholder(c, fx, top, fw, split - top);
+    else placeholder(c, fx, top, fw, split - top, ltr);
     c.restore();
 
     // headline, centred in the panel above the pill
@@ -266,7 +282,7 @@
     // the studio's Heading size slider once moved — uses headSize as given,
     // still shrinking only if it would overflow.
     const maxW = Math.round(fw * 0.86);
-    const LH = 1.65;
+    const LH = ltr ? 1.24 : 1.65;              // Latin has no Thaana vowel marks to clear
     const areaTop = split + 46, areaBot = bottom - 64;
     const fits = (n, f) => (n - 1) * Math.round(f * LH) + f * 1.25 <= areaBot - areaTop;
     const auto = o.autoSize !== false;
@@ -274,24 +290,24 @@
     if (auto) {
       // 1) Fits on two lines at 72 → 72. 2) Otherwise the 3+ route: up to 88,
       //    shrunk to fit the panel, then 86% of that for air (option B).
-      lines = balanced(c, cc.headline, maxW, HEAD.two);
-      if (lines.length <= 2) fs = HEAD.two;
+      lines = balanced(c, cc.headline, maxW, HS.two, 0, ltr);
+      if (lines.length <= 2) fs = HS.two;
       else {
-        fs = HEAD.more; lines = balanced(c, cc.headline, maxW, fs);
-        while (!fits(lines.length, fs) && fs > 30) { fs -= 2; lines = balanced(c, cc.headline, maxW, fs); }
+        fs = HS.more; lines = balanced(c, cc.headline, maxW, fs, 0, ltr);
+        while (!fits(lines.length, fs) && fs > 30) { fs -= 2; lines = balanced(c, cc.headline, maxW, fs, 0, ltr); }
         // …and it stays on three lines (or more): at the smaller size it could
         // squeeze onto two, which would read as an undersized two-line card.
-        fs = Math.round(fs * 0.86); lines = balanced(c, cc.headline, maxW, fs, 3);
+        fs = Math.round(fs * 0.86); lines = balanced(c, cc.headline, maxW, fs, 3, ltr);
       }
     } else {
-      fs = o.headSize; lines = balanced(c, cc.headline, maxW, fs);
+      fs = o.headSize; lines = balanced(c, cc.headline, maxW, fs, 0, ltr);
     }
     // Never leave the panel, whichever route it took.
-    while (!fits(lines.length, fs) && fs > 30) { fs -= 2; lines = balanced(c, cc.headline, maxW, fs); }
+    while (!fits(lines.length, fs) && fs > 30) { fs -= 2; lines = balanced(c, cc.headline, maxW, fs, 0, ltr); }
     const lh = Math.round(fs * LH);
     const blockH = (lines.length - 1) * lh + fs * 1.0;
     const yFirst = Math.round(areaTop + (areaBot - areaTop - blockH) / 2 + fs * 0.78);
-    shadowText(c, lines, w / 2, yFirst, lh, fs, P, 'center');
+    shadowText(c, lines, w / 2, yFirst, lh, fs, P, 'center', ltr);
 
     // header: handles, badge, optional category word
     handles(c, 160, 124, 28, 17, P.bg[0][1]);
@@ -300,7 +316,7 @@
     if (cc.eyebrow && cc.eyebrow.trim()) {
       c.save();
       const efs = 34;
-      c.font = efs + 'px ' + SC.FONT_HEAD; c.direction = 'rtl'; c.textAlign = 'right'; c.textBaseline = 'middle';
+      c.font = headFont(ltr ? 30 : efs, ltr); c.direction = dirOf(ltr); c.textAlign = 'right'; c.textBaseline = 'middle';
       c.fillStyle = P.shadow; c.fillText(cc.eyebrow.trim(), bx - 26 + 3, by + bs * 0.32 + 4);
       c.fillStyle = CREAM;    c.fillText(cc.eyebrow.trim(), bx - 26, by + bs * 0.32);
       c.restore();
@@ -313,6 +329,7 @@
   /* ───────── QUOTE ───────── */
   async function drawQuote(c, o, P) {
     const { w, h, cc } = o;
+    const ltr = !!o.ltr;
     const fx = 108, fr = w - 108;                 // frame 108 → 972
     const top = 138, bottom = h - 307;            // 138 → 1043 at 1350
     const split = Math.round(fx + (fr - fx) * 0.4); // photo | panel at 454
@@ -326,7 +343,7 @@
     let r = null;
     c.save(); c.beginPath(); c.rect(fx, top, split - fx, bottom - top); c.clip();
     if (base) { r = coverRect(c, base, fx, top, split - fx, bottom - top, o.photoPos); c.drawImage(base, r.dx, r.dy, r.dw, r.dh); }
-    else placeholder(c, fx, top, split - fx, bottom - top);
+    else placeholder(c, fx, top, split - fx, bottom - top, ltr);
     c.restore();
     if (o.cut && r) {
       c.save(); c.beginPath(); c.rect(fx, top, fr - fx, bottom - top); c.clip();
@@ -337,17 +354,17 @@
     // “ ”
     quoteMarks(c, split + 42, top + 58, 52);
 
-    // quote text, right-aligned, top-anchored under the marks
-    const fs = o.headSize, lh = Math.round(fs * 1.62);
-    const tx = fr - 52, maxW = fr - split - 90;
-    const lines = wrap(c, cc.pullQuote, maxW, fs, SC.FONT_HEAD);
+    // quote text, right-aligned (English: left-aligned), top-anchored under the marks
+    const fs = ltr ? Math.round(o.headSize * 0.88) : o.headSize, lh = Math.round(fs * (ltr ? 1.28 : 1.62));
+    const tx = ltr ? split + 42 : fr - 52, maxW = fr - split - 90, align = ltr ? 'left' : 'right';
+    const lines = wrap(c, cc.pullQuote, maxW, fs, ltr);
     const yFirst = top + 58 + 52 + 40 + Math.round(fs * 0.9);
-    shadowText(c, lines, tx, yFirst, lh, fs, P, 'right');
+    shadowText(c, lines, tx, yFirst, lh, fs, P, align, ltr);
 
     // role, then name — small, MV Typewriter
     let ay = yFirst + (lines.length - 1) * lh + Math.round(fs * 0.55) + 42;
     c.save();
-    c.font = '22px ' + SC.FONT_BODY; c.direction = 'rtl'; c.textAlign = 'right'; c.textBaseline = 'alphabetic';
+    c.font = smallFont(22, ltr); c.direction = dirOf(ltr); c.textAlign = align; c.textBaseline = 'alphabetic';
     c.fillStyle = 'rgba(252,248,231,0.9)';
     for (const t of [cc.attrib1, cc.attrib2]) { if (t && t.trim()) { c.fillText(t.trim(), tx, ay); ay += 34; } }
     c.restore();
@@ -360,11 +377,13 @@
     if (cc.url) pill(c, cardLink(cc.url), fr, fy + 14, 46, 23, P, 'right');
   }
 
-  /* The link exactly as Reyva prints it: reyvaonline.com/news/<id>. */
+  /* The link exactly as Reyva prints it: <site>/news/<id>, on either edition —
+   * reyvaonline.com/news/<id>, and for English e.g. en.reyvaonline.com/news/<id>
+   * or reyvaonline.com/en/news/<id>. Any other link is printed as given. */
   function cardLink(u) {
     const s = String(u || '').replace(/^https?:\/\//, '').replace(/^www\./, '');
-    const m = s.match(/^reyvaonline\.com\/(?:article|news)\/(\d+)/i);
-    return m ? 'reyvaonline.com/news/' + m[1] : s;
+    const m = s.match(/^((?:[\w-]+\.)*reyvaonline\.com(?:\/[a-z]{2})?)\/(?:article|news)\/(\d+)/i);
+    return m ? m[1].toLowerCase() + '/news/' + m[2] : s;
   }
 
   async function draw(c, o) {

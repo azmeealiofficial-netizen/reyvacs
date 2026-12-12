@@ -61,7 +61,7 @@ const headlineOf = item => (isOwn(item) ? String(item.source_title || '').trim()
 const bodyOf = item => (isOwn(item)
   ? String(item.source_text || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n\n')
   : draftLines(item).slice(1).join('\n\n'));
-const brandName = b => ({ reyva: 'Reyva', newscast: 'Newscast', dhuvas: 'Dhuvas', voice: 'Voice', voice_en: 'Maldives Voice' }[b] || b);
+const brandName = b => ({ reyva: 'Reyva', reyva_en: 'Reyva English', newscast: 'Newscast', dhuvas: 'Dhuvas', voice: 'Voice', voice_en: 'Maldives Voice' }[b] || b);
 
 // ─── Creative Studio's queue ─────────────────────────────────────────────────
 // Best effort both ways: a queue that can't be read never blocks a share.
@@ -347,7 +347,7 @@ async function recolor(item) {
 }
 
 async function newCaption(item) {
-  // REYVA: re-read the story from reyvaonline.com's API before a new caption,
+  // REYVA: re-read the story from Reyva's API (its own edition) before a new caption,
   // so an article edited after it was carded gets a caption from its new text.
   // (VxD re-read via relay/feed.js for the same reason.)
   if (isOwn(item) && item.source_url) {
@@ -380,7 +380,7 @@ async function askCaptionEdit(item, user) {
     chat_id: chatOf(item), parse_mode: 'HTML',
     text: `✏️ Caption · #${item.id}\n<a href="tg://user?id=${Number(user?.id) || 0}">${esc(name)}</a>\n\n`
       + `Now: <code>${esc(now.length > 700 ? now.slice(0, 700) + '…' : now)}</code>\n\n`
-      + 'Reply with the new caption, or just the fix, one per line: <code>މިރޭގައި → ރޭގައި</code>\nOld word first, then the new one.',
+      + `Reply with the new caption, or just the fix, one per line: <code>${item.brand === 'reyva_en' ? 'tonight → this evening' : 'މިރޭގައި → ރޭގައި'}</code>\nOld word first, then the new one.`,
     reply_parameters: item.share_msg_id ? { message_id: Number(item.share_msg_id), allow_sending_without_reply: true } : undefined,
     reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Caption' },
     link_preview_options: { is_disabled: true }

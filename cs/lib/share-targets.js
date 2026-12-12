@@ -26,8 +26,10 @@
 
 'use strict';
 
-// Reyva studio: one masthead. (VxD runs dhuvas, voice, newscast, voice_en.)
-const BRANDS = ['reyva'];
+// Reyva studio: the Dhivehi masthead, plus the English edition (reyva_en) once
+// REYVA_EN_SITE is set — lib/reyva-sites.js. (VxD runs dhuvas, voice, newscast, voice_en.)
+const reyvaSites = require('../../lib/reyva-sites');
+const BRANDS = reyvaSites.BRANDS.slice();
 // The one brand → masthead-domain map. routes/telegram.js used to keep its own
 // copy; two lists that must agree will eventually disagree.
 //
@@ -37,7 +39,9 @@ const BRANDS = ['reyva'];
 // 'maldivesvoice.mv'.endsWith('.voice.mv') is false, so the exact-or-suffix match
 // the callers use cannot confuse the two. A voice.mv/en path would have needed
 // path-aware detection in index.js, telegram.js and card-studio.js alike.
-const BRAND_SITES = { reyva: 'reyvaonline.com' };
+// REYVA: the English site may be a path on reyvaonline.com (…/en), so links are
+// matched with reyvaSites.brandOfUrl(), never by hostname alone.
+const BRAND_SITES = Object.fromEntries(BRANDS.map(b => [b, reyvaSites.EDITIONS[b].site]));
 
 /* Publication language per masthead. Not cosmetic — two things read it and both
  * fail SILENTLY when it is wrong:
@@ -48,11 +52,12 @@ const BRAND_SITES = { reyva: 'reyvaonline.com' };
  *     write in Thaana, so an English source comes back transliterated.
  * Anything reading this must default to 'dv', so a brand added without an entry
  * behaves exactly as the three original ones did. */
-const BRAND_LANG = { reyva: 'dv' };
+const BRAND_LANG = { reyva: 'dv', reyva_en: 'en' };
 const langOf = b => BRAND_LANG[b] || 'dv';
 
 // The unsuffixed legacy env vars (CS_TELEGRAM_CHANNEL_ID, IFTTT_WEBHOOK_KEY)
-// apply to Reyva — it is the only masthead, so there is no wrong one to hit.
+// apply to Dhivehi Reyva only. The English edition's channels are its own
+// (…_REYVA_EN), so an English card can never post to the Dhivehi Page by default.
 const LEGACY = 'reyva';                    // the brand the pre-multi-brand vars refer to
 
 const env = k => (process.env[k] || '').trim();

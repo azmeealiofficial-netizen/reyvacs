@@ -19,6 +19,16 @@
   const THEME = {
     reyva: { logo: '/img/reyva-logo.png', accent: '#3a97cb', ink: '#000621', site: 'reyvaonline.com', handle: '@reyvaonline', label: 'REYVA', layout: 'reyva' }
   };
+  /* REYVA: the English edition, when the server has it switched on
+   * (REYVA_EN_SITE → /reyva-config.js, loaded just before this file). Same card,
+   * set left-to-right in Poppins by reyva-card.js. `photoOnly`: the reel and
+   * video studios are Dhivehi-only, so their outlet pickers leave it out. */
+  const REYVA_EN_SITE = (window.ReyvaConfig && window.ReyvaConfig.enSite) || '';
+  if (REYVA_EN_SITE) {
+    THEME.reyva_en = { logo: '/img/reyva-logo.png', accent: '#3a97cb', ink: '#000621', site: REYVA_EN_SITE, handle: '@reyvaonline', label: 'REYVA EN', layout: 'reyva', dir: 'ltr', photoOnly: true };
+  }
+  /* Outlets the reel and video studios offer (no LTR text layout there yet). */
+  const reelBrands = () => Object.keys(THEME).filter(k => !THEME[k].photoOnly);
 
   /* Category variants of a masthead. Kept out of THEME on purpose: card-studio.js
    * derives the Outlet buttons and URL routing from Object.keys(THEME), and Voice
@@ -322,7 +332,7 @@
   window.StudioCore = {
     THEME, VARIANTS, isSportSection, FX, easeInOut, FONT_HEAD, FONT_BODY, fontsFailed,
     FONT_HEAD_LTR, FONT_BODY_LTR, headFont, bodyFont,
-    dirOf, isLtr, descenderRatio,
+    dirOf, isLtr, descenderRatio, reelBrands,
     // drawTextBadge was internal — only the two logo helpers fell back to it.
     // card-studio's drawLogo needs the same fallback now that a brand can exist
     // before its logo file does.
