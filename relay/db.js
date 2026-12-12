@@ -89,6 +89,15 @@ async function init() {
       at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (brand, url_key, channel)
     )`);
+  // REYVA: stories the watcher has already looked at, per edition. Replaces the
+  // publish-time high-water mark as the test for "new" (relay/watcher.js).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS relay_seen (
+      brand      VARCHAR(20) NOT NULL,
+      source_id  VARCHAR(40) NOT NULL,
+      seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (brand, source_id)
+    )`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS relay_state (
       brand        VARCHAR(20) PRIMARY KEY,
@@ -113,6 +122,28 @@ async function knownIds(brand, ids, mode = 'relay') {
     'SELECT source_id FROM relay_items WHERE mode=$3 AND brand=$1 AND source_id = ANY($2::text[])',
     [brand, ids.map(String), mode]);
   return new Set(rows.map(r => r.source_id));
+}
+
+// ─── stories the watcher has seen (REYVA) ───────────────────────────────────
+async function seenIds(brand, ids) {
+  if (!ids.length) return new Set();
+  const { rows } = await pool.query(
+    'SELECT source_id FROM relay_seen WHERE brand=$1 AND source_id = ANY($2::text[])', [brand, ids.map(String)]);
+  return new Set(rows.map(r => r.source_id));
+}
+async function markSeen(brand, ids) {
+  if (!ids.length) return;
+  await pool.query(
+    `INSERT INTO relay_seen (brand, source_id) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+    [brand, ids.map(String)]);
+}
+async function seenCount(brand) {
+  const { rows } = await pool.query('SELECT count(*)::int AS n FROM relay_seen WHERE brand=$1', [brand]);
+  return rows[0].n;
+}
+/** Forget ids no list has shown for a long time (the list only holds the newest few). */
+async function pruneSeen(days = 60) {
+  await pool.query(`DELETE FROM relay_seen WHERE seen_at < NOW() - ($1 || ' days')::interval`, [String(days)]);
 }
 
 // ─── items ───────────────────────────────────────────────────────────────────
@@ -239,4 +270,4 @@ async function unsentShares(maxAttempts = 3) {
   return rows;
 }
 
-module.exports = { init, getBaseline, setBaseline, knownIds, addItem, getBySource, get, transition, update, findByDraftMessage, findByShareMessage, findShareByUrl, addEarlyPost, takeEarlyPosts, lockShare, stuck, stats, unsentShares };
+module.exports = { init, getBaseline, setBaseline, knownIds, seenIds, markSeen, seenCount, pruneSeen, addItem, getBySource, get, transition, update, findByDraftMessage, findByShareMessage, findShareByUrl, addEarlyPost, takeEarlyPosts, lockShare, stuck, stats, unsentShares };

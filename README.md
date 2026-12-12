@@ -68,5 +68,12 @@ Articles come from reyvaonline.com's API with `lang=en` (`REYVA_EN_API`
 overrides it). See the "English edition" block in `.env.example`.
 
 Setup: see the "Telegram share desk" block in `.env.example`. The first check
-after switching on only records where the site is; cards start with the next
-story.
+after switching on only notes the stories already up; cards start with the
+next story.
+
+**How new stories are found:** every few minutes the desk reads each site's
+newest-stories list and cards every story it has not seen before, whatever
+its publish date says (stories it has looked at are kept in `relay_seen`).
+Old stories that reappear in the list (over 36 h old) are ignored; a story
+that won't load yet is retried on the next checks without holding up the
+rest. `/status` shows when each site was last checked and what was found.

@@ -254,7 +254,13 @@ async function onMessage(msg) {
       const s = await db.stats(24, 'share', b);
       const ch = Object.keys(CHANNELS).map(k => `${CHANNELS[k].ready(b) ? '✅' : '✖️'} ${CHANNELS[k].label}`).join('\n');
       const name = both() ? ` · ${sites.LABEL[b]}` : '';
-      parts.push(`<b>Share cards${name}, last 24h</b>\ncards: ${s.share || 0}\nnot sent: ${s.new || 0}\n\n<b>Channels${name}</b>\n${ch}`);
+      // When the automatic watch last looked, and what it found.
+      const run = watcher.lastRun[b];
+      const ago = run ? Math.max(0, Math.round((Date.now() - run.at) / 60000)) : null;
+      const watch = !run ? '🔄 Auto-watch: not checked yet since the last restart'
+        : run.error ? `⚠️ Auto-watch: last check ${ago} min ago failed — ${tg.esc(run.error)}`
+        : `🔄 Auto-watch: checked ${ago} min ago — ${tg.esc(run.summary.replace(/^[a-z_]+: /, ''))}`;
+      parts.push(`<b>Share cards${name}, last 24h</b>\ncards: ${s.share || 0}\nnot sent: ${s.new || 0}\n${watch}\n\n<b>Channels${name}</b>\n${ch}`);
     }
     return tg.say(parts.join('\n\n'), null, chat);
   }
