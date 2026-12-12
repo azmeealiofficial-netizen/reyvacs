@@ -56,12 +56,19 @@ const BRAND_LANG = { reyva: 'dv', reyva_en: 'en' };
 const langOf = b => BRAND_LANG[b] || 'dv';
 
 // The unsuffixed legacy env vars (CS_TELEGRAM_CHANNEL_ID, IFTTT_WEBHOOK_KEY)
-// apply to Dhivehi Reyva only. The English edition's channels are its own
-// (…_REYVA_EN), so an English card can never post to the Dhivehi Page by default.
+// apply to Reyva.
+//
+// REYVA ENGLISH: English posts to the same Page and channels as Dhivehi
+// (Reyva, 2026-12-12). Each English channel uses its own …_REYVA_EN settings
+// when they are set, and otherwise the Dhivehi channel as a whole — never a
+// mix of the two accounts' halves.
 const LEGACY = 'reyva';                    // the brand the pre-multi-brand vars refer to
 
 const env = k => (process.env[k] || '').trim();
 const suffix = b => String(b || '').toUpperCase();
+
+// The brand whose settings an English channel falls back to.
+const SHARES_WITH = { reyva_en: 'reyva' };
 
 function telegramTarget(brand) {
   const B = suffix(brand);
@@ -73,15 +80,21 @@ function telegramTarget(brand) {
   // channel — so with no CS_ token set, the desk bot's token is used.
   const token   = env('CS_TELEGRAM_BOT_TOKEN_' + B) || env('CS_TELEGRAM_BOT_TOKEN') || env('RELAY_TELEGRAM_BOT_TOKEN');
   const channel = env('CS_TELEGRAM_CHANNEL_' + B) || (brand === LEGACY ? env('CS_TELEGRAM_CHANNEL_ID') : '');
+  if (!channel && SHARES_WITH[brand]) return telegramTarget(SHARES_WITH[brand]);
   return { token, channel, ready: !!(token && channel) };
 }
 
 function xTarget(brand) {
   const B = suffix(brand);
   const key   = env('IFTTT_KEY_' + B) || (brand === LEGACY ? env('IFTTT_WEBHOOK_KEY') : '');
+  if (!key && SHARES_WITH[brand]) return xTarget(SHARES_WITH[brand]);
   const event = env('IFTTT_EVENT_' + B) || (brand === LEGACY ? 'vxd_tweet' : 'vxd_tweet_' + brand);
-  return { key, event, ready: !!key };
+  return { key, event, ready: !!key, account: brand };
 }
+
+/* Whose IFTTT account (and so whose monthly tweet allowance, cs/lib/x-budget.js)
+ * a brand's tweets use: English on Reyva's key counts against Reyva's credits. */
+const xAccount = brand => xTarget(brand).account || brand;
 
 /* Viber Channels Post API.
  * No legacy fallback exists for any brand — Viber was added after multi-brand, so
@@ -93,6 +106,7 @@ function viberTarget(brand) {
   const B = suffix(brand);
   const token  = env('VIBER_TOKEN_' + B);
   const sender = env('VIBER_SENDER_' + B);
+  if (!(token && sender) && SHARES_WITH[brand]) return viberTarget(SHARES_WITH[brand]);
   return { token, sender, ready: !!(token && sender) };
 }
 
@@ -105,6 +119,7 @@ function facebookTarget(brand) {
   const pageId = env('FB_PAGE_ID_' + B);
   const token  = env('FB_PAGE_TOKEN_' + B);
   const linkIn = env('FB_LINK_IN_' + B).toLowerCase() === 'caption' ? 'caption' : 'comment';
+  if (!(pageId && token) && SHARES_WITH[brand]) return facebookTarget(SHARES_WITH[brand]);
   return { pageId, token, linkIn, ready: !!(pageId && token) };
 }
 
@@ -123,5 +138,5 @@ function summary() {
 
 module.exports = {
   BRANDS, BRAND_SITES, BRAND_LANG, langOf, LEGACY,
-  telegramTarget, xTarget, viberTarget, facebookTarget, summary
+  telegramTarget, xTarget, xAccount, viberTarget, facebookTarget, summary
 };

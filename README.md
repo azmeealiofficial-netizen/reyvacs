@@ -61,8 +61,10 @@ off):
 - **Desk:** English stories arrive as 🔵 REYVA · ENGLISH cards with English
   captions, in the same group (or `RELAY_SHARE_CHAT_REYVA_EN`). 📰 Latest
   lists each site; pasted links and `/pull` work for either.
-- **Channels:** English posts only to the `…_REYVA_EN` channels, never to the
-  Dhivehi ones. Until those are set, the card is there to post by hand.
+- **Channels:** English posts to the same Facebook Page, Telegram channel, X
+  and Viber as Dhivehi. Setting a `…_REYVA_EN` channel gives English its own
+  account for that one. English tweets on Reyva's IFTTT key count against
+  Reyva's monthly X allowance.
 
 Articles come from reyvaonline.com's API with `lang=en` (`REYVA_EN_API`
 overrides it). See the "English edition" block in `.env.example`.

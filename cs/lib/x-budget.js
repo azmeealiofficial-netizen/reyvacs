@@ -27,6 +27,9 @@
 'use strict';
 
 const db = require('../db');
+// REYVA: English tweets through Reyva's IFTTT key share Reyva's credits, so they
+// are counted, and budgeted, as Reyva's (share-targets.js xAccount).
+const { xAccount } = require('./share-targets');
 
 const env = k => (process.env[k] || '').trim();
 const suffix = b => String(b || '').toUpperCase();
@@ -64,6 +67,7 @@ function cycle(day, now = Date.now()) {
 /** { auto: true }  → hand the tweet to IFTTT.
  *  { auto: false } → tap-to-post. `resets` is when automatic comes back (ms). */
 async function status(brand) {
+  brand = xAccount(brand);
   const c = config(brand);
   const now = Date.now();
   if (c.emptyUntil > now) return { auto: false, why: 'empty', resets: c.emptyUntil };
@@ -85,6 +89,7 @@ async function status(brand) {
 
 /** One tweet was handed to IFTTT. */
 async function record(brand) {
+  brand = xAccount(brand);
   try { await db.addXPost(brand); }
   catch (e) { console.warn(`[x] ${brand}: could not record the tweet (${e.message})`); }
 }
