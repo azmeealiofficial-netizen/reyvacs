@@ -378,11 +378,11 @@
   }
 
   /* The link exactly as Reyva prints it: <site>/news/<id>, on either edition —
-   * reyvaonline.com/news/<id>, and for English e.g. en.reyvaonline.com/news/<id>
-   * or reyvaonline.com/en/news/<id>. Any other link is printed as given. */
+   * reyvaonline.com/news/<id>, and for English reyvaonline.com/eng/news/<id>
+   * (or a subdomain like en.reyvaonline.com). Any other link is printed as given. */
   function cardLink(u) {
     const s = String(u || '').replace(/^https?:\/\//, '').replace(/^www\./, '');
-    const m = s.match(/^((?:[\w-]+\.)*reyvaonline\.com(?:\/[a-z]{2})?)\/(?:article|news)\/(\d+)/i);
+    const m = s.match(/^((?:[\w-]+\.)*reyvaonline\.com(?:\/[a-z]{2,3})?)\/(?:article|news)\/(\d+)/i);
     return m ? m[1].toLowerCase() + '/news/' + m[2] : s;
   }
 

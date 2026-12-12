@@ -51,9 +51,9 @@ story's card.
 
 ## English edition
 
-Reyva's English site is a second masthead, `reyva_en`, switched on by
-`REYVA_EN_SITE` (e.g. `en.reyvaonline.com` or `reyvaonline.com/en`). With it
-set:
+Reyva's English site, reyvaonline.com/eng, is a second masthead, `reyva_en`.
+It is on by default (`REYVA_EN_SITE` changes the address, or `off` turns it
+off):
 
 - **Studio:** English links load into a **REYVA EN** edition: the same card,
   set left-to-right in Poppins, with English AI fields and captions. The

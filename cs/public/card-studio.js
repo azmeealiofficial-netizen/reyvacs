@@ -102,7 +102,7 @@
   }
 
   /* REYVA: matched on host AND path, longest site first — the English edition
-   * can be a path on the Dhivehi host (reyvaonline.com/en), and must win there.
+   * can be a path on the Dhivehi host (reyvaonline.com/eng), and must win there.
    * The site has to start the host, so en.reyvaonline.com isn't read as Dhivehi. */
   function brandFromUrl(u) {
     const s = String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '');
@@ -1117,7 +1117,7 @@
     // Keep the whole path, not just a trailing number: Newscast links are
     // /story/<uuid>, which the number-only version turned into /12345.
     // REYVA: strip the whole site, path included — the English edition may be
-    // reyvaonline.com/en, whose "/en" must not carry over to the Dhivehi link.
+    // reyvaonline.com/eng, whose "/eng" must not carry over to the Dhivehi link.
     let path = (state.c.url || '').replace(/^https?:\/\//, '').replace(/^www\./, '');
     const from = BRAND_KEYS.map(k => (SC.THEME[k].site || '').toLowerCase()).sort((x, y) => y.length - x.length)
       .find(site => site && (path.toLowerCase() === site || path.toLowerCase().startsWith(site + '/')));
